@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Attractor Visualization with MathJax</title>
+    <style>
+        body { 
+            margin: 0; 
+            overflow: hidden; 
+            background-color: #000;
+            font-family: Arial, sans-serif;
+        }
+        canvas { 
+            display: block; 
+        }
+        .formulas {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            background-color: rgba(255, 255, 255, 0.9);
+            padding: 20px;
+            border-radius: 10px;
+            max-width: 500px;
+            box-shadow: 0 0 20px rgba(0, 255, 0, 0.5);
+            z-index: 100;
+        }
+        .formula {
+            margin-bottom: 15px;
+        }
+        .color-indicator {
+            display: inline-block;
+            width: 20px;
+            height: 20px;
+            margin-right: 10px;
+            border-radius: 3px;
+            vertical-align: middle;
+        }
+        .f1-color {
+            background-color: #00ff00;
+        }
+        .f2-color {
+            background-color: #ff00ff;
+        }
+        .controls {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background-color: rgba(255, 255, 255, 0.9);
+            padding: 15px;
+            border-radius: 10px;
+            box-shadow: 0 0 20px rgba(255, 0, 255, 0.5);
+            z-index: 100;
+        }
+        .control-group {
+            margin-bottom: 10px;
+        }
+        button {
+            padding: 8px 12px;
+            margin: 5px;
+            border: none;
+            border-radius: 5px;
+            background-color: #4CAF50;
+            color: white;
+            cursor: pointer;
+            font-size: 12px;
+        }
+        button:hover {
+            background-color: #45a049;
+        }
+        .info {
+            position: absolute;
+            bottom: 20px;
+            left: 20px;
+            color: white;
+            background-color: rgba(0, 0, 0, 0.7);
+            padding: 10px;
+            border-radius: 5px;
+            font-size: 12px;
+        }
+    </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.0/es5/tex-mml-chtml.js"></script>
+</head>
+<body>
+    <div class="formulas">
+        <div class="formula">
+            <span class="color-indicator f1-color"></span>
+            <strong>Hàm co f₁ (Xanh lá):</strong>
+            \[
+            f_1 \begin{pmatrix} x \\ y \\ z \end{pmatrix} = 
+            \begin{pmatrix}
+            0 & 0 & \frac{1}{2} \\
+            1 & 0 & 0 \\
+            0 & 1 & 0
+            \end{pmatrix}
+            \begin{pmatrix} x \\ y \\ z \end{pmatrix} + 
+            \begin{pmatrix} 0 \\ 0 \\ 0 \end{pmatrix}
+            \]
+        </div>
+        <div class="formula">
+            <span class="color-indicator f2-color"></span>
+            <strong>Hàm co f₂ (Đỏ tươi):</strong>
+            \[
+            f_2 \begin{pmatrix} x \\ y \\ z \end{pmatrix} = 
+            \begin{pmatrix}
+            -\frac{1}{2} & -\frac{1}{2} & \frac{1}{2} \\
+            1 & 0 & 0 \\
+            0 & 1 & 0
+            \end{pmatrix}
+            \begin{pmatrix} x \\ y \\ z \end{pmatrix} + 
+            \begin{pmatrix} \frac{1}{2} \\ 0 \\ 0 \end{pmatrix}
+            \]
+        </div>
+    </div>
+
+    <div class="controls">
+        <div class="control-group">
+            <strong>Điều khiển:</strong>
+        </div>
+        <div class="control-group">
+            <button onclick="toggleAutoRotate()">Tự động xoay: BẬT</button>
+        </div>
+        <div class="control-group">
+            <button onclick="resetRotation()">Reset vị trí</button>
+        </div>
+        <div class="control-group">
+            <strong>Xoay thủ công:</strong><br>
+            <button onclick="rotateX(0.1)">Xoay X+</button>
+            <button onclick="rotateX(-0.1)">Xoay X-</button><br>
+            <button onclick="rotateY(0.1)">Xoay Y+</button>
+            <button onclick="rotateY(-0.1)">Xoay Y-</button><br>
+            <button onclick="rotateZ(0.1)">Xoay Z+</button>
+            <button onclick="rotateZ(-0.1)">Xoay Z-</button>
+        </div>
+        <div class="control-group">
+            <strong>Di chuyển:</strong><br>
+            <button onclick="moveCamera(0, 0, 0.1)">Zoom In</button>
+            <button onclick="moveCamera(0, 0, -0.1)">Zoom Out</button>
+        </div>
+        <div class="control-group">
+            <button onclick="toggleColors()">Đổi màu nền</button>
+        </div>
+    </div>
+
+    <div class="info">
+        <div>• Click và kéo để xoay camera</div>
+        <div>• Scroll để zoom</div>
+        <div>• Giữ Shift + kéo để di chuyển</div>
+    </div>
+
+    <script>
+        // Khởi tạo scene, camera, renderer
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setClearColor(0x000000);
+        document.body.appendChild(renderer.domElement);
+
+        // Tạo hệ thống particles
+        const particleCount = 50000;
+        const positions = new Float32Array(particleCount * 3);
+        const colors = new Float32Array(particleCount * 3);
+
+        // Định nghĩa các hàm co
+        const f1 = (x, y, z) => {
+            return {
+                x: 0 * x + 0 * y + 0.5 * z + 0,
+                y: 1 * x + 0 * y + 0 * z + 0,
+                z: 0 * x + 1 * y + 0 * z + 0
+            };
+        };
+
+        const f2 = (x, y, z) => {
+            return {
+                x: -0.5 * x + -0.5 * y + 0.5 * z + 0.5,
+                y: 1 * x + 0 * y + 0 * z + 0,
+                z: 0 * x + 1 * y + 0 * z + 0
+            };
+        };
+
+        // Màu sắc cho các hàm
+        const color1 = new THREE.Color(0x00ff00); // Xanh lá - f1
+        const color2 = new THREE.Color(0xff00ff); // Đỏ tươi - f2
+
+        // Khởi tạo điểm bắt đầu
+        let point = { x: 0, y: 0, z: 0 };
+
+        // Bỏ qua một số điểm đầu để ổn định
+        for (let i = 0; i < 100; i++) {
+            const randomFunc = Math.random() < 0.5 ? f1 : f2;
+            point = randomFunc(point.x, point.y, point.z);
+        }
+
+        // Thuật toán Chaos Game
+        for (let i = 0; i < particleCount; i++) {
+            // Chọn ngẫu nhiên hàm f1 hoặc f2
+            const randomFunc = Math.random() < 0.5 ? f1 : f2;
+            
+            // Áp dụng hàm co
+            point = randomFunc(point.x, point.y, point.z);
+            
+            // Lưu vị trí
+            positions[i * 3] = point.x;
+            positions[i * 3 + 1] = point.y;
+            positions[i * 3 + 2] = point.z;
+            
+            // Gán màu dựa trên hàm được sử dụng
+            if (randomFunc === f1) {
+                colors[i * 3] = color1.r;
+                colors[i * 3 + 1] = color1.g;
+                colors[i * 3 + 2] = color1.b;
+            } else {
+                colors[i * 3] = color2.r;
+                colors[i * 3 + 1] = color2.g;
+                colors[i * 3 + 2] = color2.b;
+            }
+        }
+
+        // Tạo geometry và material cho particle system
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+
+        const material = new THREE.PointsMaterial({
+            size: 0.02,
+            vertexColors: true,
+            transparent: true,
+            opacity: 0.8,
+            sizeAttenuation: true
+        });
+
+        const points = new THREE.Points(geometry, material);
+        scene.add(points);
+
+        // Thêm ánh sáng để dễ quan sát
+        const ambientLight = new THREE.AmbientLight(0x404040);
+        scene.add(ambientLight);
+
+        const directionalLight = new THREE.DirectionalLight(0xffffff, 0.5);
+        directionalLight.position.set(1, 1, 1);
+        scene.add(directionalLight);
+
+        // Đặt vị trí camera
+        camera.position.z = 3;
+        camera.position.y = 1;
+        camera.lookAt(0, 0, 0);
+
+        // Biến điều khiển
+        let autoRotate = true;
+        let isDragging = false;
+        let previousMousePosition = { x: 0, y: 0 };
+        let rotationSpeed = 0.005;
+
+        // Các hàm điều khiển
+        function toggleAutoRotate() {
+            autoRotate = !autoRotate;
+            const button = document.querySelector('button');
+            button.textContent = `Tự động xoay: ${autoRotate ? 'BẬT' : 'TẮT'}`;
+        }
+
+        function resetRotation() {
+            points.rotation.x = 0;
+            points.rotation.y = 0;
+            points.rotation.z = 0;
+            camera.position.set(0, 1, 3);
+            camera.lookAt(0, 0, 0);
+        }
+
+        function rotateX(angle) {
+            points.rotation.x += angle;
+        }
+
+        function rotateY(angle) {
+            points.rotation.y += angle;
+        }
+
+        function rotateZ(angle) {
+            points.rotation.z += angle;
+        }
+
+        function moveCamera(x, y, z) {
+            camera.position.x += x;
+            camera.position.y += y;
+            camera.position.z += z;
+            camera.lookAt(0, 0, 0);
+        }
+
+        function toggleColors() {
+            const currentColor = renderer.getClearColor().getHex();
+            if (currentColor === 0x000000) {
+                renderer.setClearColor(0x222222);
+            } else {
+                renderer.setClearColor(0x000000);
+            }
+        }
+
+        // Xử lý sự kiện chuột
+        renderer.domElement.addEventListener('mousedown', (e) => {
+            isDragging = true;
+            previousMousePosition = { x: e.clientX, y: e.clientY };
+        });
+
+        renderer.domElement.addEventListener('mousemove', (e) => {
+            if (!isDragging) return;
+
+            const deltaX = e.clientX - previousMousePosition.x;
+            const deltaY = e.clientY - previousMousePosition.y;
+
+            if (e.shiftKey) {
+                // Di chuyển camera khi giữ Shift
+                camera.position.x -= deltaX * 0.01;
+                camera.position.y += deltaY * 0.01;
+            } else {
+                // Xoay attractor
+                points.rotation.y += deltaX * 0.01;
+                points.rotation.x += deltaY * 0.01;
+            }
+
+            previousMousePosition = { x: e.clientX, y: e.clientY };
+        });
+
+        renderer.domElement.addEventListener('mouseup', () => {
+            isDragging = false;
+        });
+
+        renderer.domElement.addEventListener('wheel', (e) => {
+            e.preventDefault();
+            camera.position.z += e.deltaY * 0.01;
+            camera.lookAt(0, 0, 0);
+        });
+
+        // Xử lý resize window
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // Animation loop
+        function animate() {
+            requestAnimationFrame(animate);
+            
+            // Xoay attractor nếu autoRotate được bật
+            if (autoRotate) {
+                points.rotation.y += rotationSpeed;
+                points.rotation.x += rotationSpeed * 0.4;
+            }
+            
+            renderer.render(scene, camera);
+        }
+
+        animate();
+
+        // Render lại MathJax sau khi trang đã load
+        window.addEventListener('load', function() {
+            if (window.MathJax) {
+                MathJax.typeset();
+            }
+        });
+    </script>
+</body>
+</html>
